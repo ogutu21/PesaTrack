@@ -59,7 +59,7 @@ let failed = 0;
 function patch(file, edits) {
     if (!existsSync(file)) { console.log(`✗ ${file}: not found (run from the project root)`); failed++; return; }
     let text = readFileSync(file, "utf8"); const crlf = text.includes("\r\n"); if (crlf) text = text.replace(/\r\n/g, "\n");
-    if (text.includes("LOOP_RULES") || text.includes("LOOP_RE") || text.includes('"Loop" : "M-Pesa"') || text.includes('"Loop fee ("') || text.includes('contains("LOOP Ref")')) { console.log(`• ${file}: already patched, skipped`); return; }
+    if (text.includes("LOOP_RULES") || text.includes("LOOP_RE") || text.includes('"Loop" : "M-Pesa"') || text.includes('"Loop fee ("') || text.includes('contains("LOOP Ref")') || text.includes('contains("LOOP REF")')) { console.log(`• ${file}: already patched, skipped`); return; }
     for (const [find, replace] of edits) {
         const n = text.split(find).length - 1;
         if (n !== 1) { console.log(`✗ ${file}: ${n ? "anchor matches " + n + " places" : "anchor not found"}, left unchanged:\n    ${find.slice(0, 90)}`); failed++; return; }

@@ -215,7 +215,10 @@ const LOOP_RULES = [
         a => {
             const till = /^(.+?)\s*-\s*\d{3,}$/.exec(a[2].trim()), name = cleanName(till ? till[1] : a[2]);
             return loopItem(a[3], till ? "paid" : "sent", "expense", a[1], 0, [a[4], a[5], a[6]], (till ? "Paid to " : "Sent to ") + name, guessCategory(name, "expense"));
-        }]
+        }],
+    // "You have received KES.350.00 from 254113678439, JANE DOE, LOOP ref ..." (a friend sent to your Loop)
+    [new RegExp("received\\s+" + L_AMT + "\\s+from\\s+\\d{9,12},\\s*(.+?),\\s*LOOP Ref\\s+" + L_REF + L_TAIL, "gi"),
+        a => { const name = cleanName(a[2]); return loopItem(a[3], "received", "income", a[1], 0, [a[4], a[5], a[6]], "Received from " + name, guessCategory(name, "income")); }]
 ];
 
 function loopItem(ref, kind, type, amount, fee, dmy, description, guessed) {

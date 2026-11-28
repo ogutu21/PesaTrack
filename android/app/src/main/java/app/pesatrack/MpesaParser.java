@@ -243,7 +243,8 @@ final class MpesaParser {
         Pattern.compile("credited your\\s+(.+?)\\s+account with\\s+" + L_AMT + "\\s+via M-?Pesa from\\s+\\d{9,12}(?:\\s+on\\s+" + L_DT + ")?\\.?\\s*Fee charged is\\s+" + L_AMT + "\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, CI),
         Pattern.compile("your M-?Pesa transfer of\\s+" + L_AMT + "\\s+to\\s+(\\d{9,12})\\s+has been successfully processed\\.?\\s*Fee charged is\\s+" + L_AMT + "\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, CI),
         Pattern.compile(L_AMT + "\\s+received on M-?PESA from\\s+(.+?)\\s*-\\s*\\d{9,12}\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, CI),
-        Pattern.compile("successfully sent\\s+" + L_AMT + "\\s+to\\s+(.+?)\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, CI)
+        Pattern.compile("successfully sent\\s+" + L_AMT + "\\s+to\\s+(.+?)\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, CI),
+        Pattern.compile("received\\s+" + L_AMT + "\\s+from\\s+\\d{9,12},\\s*(.+?),\\s*LOOP Ref\\s+" + L_REF + L_TAIL, CI)   // a friend sent to your Loop
     };
 
     private static Item loopItem(String ref, String kind, String type, String amount, String fee, String d, String mo, String y, String description, String guessed) {
@@ -269,6 +270,10 @@ final class MpesaParser {
         if (k == 2) {   // someone paid your Loop through M-Pesa
             String name = cleanName(m.group(2));
             return loopItem(m.group(3), "received", "income", m.group(1), null, m.group(4), m.group(5), m.group(6), "Received from " + name, guessCategory(name, "income"));
+        }
+        if (k == 4) {   // "received KES.350.00 from 254113678439, JANE DOE, LOOP ref ..."
+            String friend = cleanName(m.group(2));
+            return loopItem(m.group(3), "received", "income", m.group(1), null, m.group(4), m.group(5), m.group(6), "Received from " + friend, guessCategory(friend, "income"));
         }
         Matcher till = Pattern.compile("^(.+?)\\s*-\\s*\\d{3,}$").matcher(m.group(2).trim());   // a payment to a till (NAME-123456) or a number
         boolean isTill = till.find();

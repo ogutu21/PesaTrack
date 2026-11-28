@@ -14,6 +14,10 @@ assert.deepEqual(one("MOVAY, your M-Pesa transfer of KES 140.00 to 254705462626 
 assert.deepEqual(one("You have successfully sent KES.20.00 to NEXA PHARMACY-363441. LOOP Ref NHL9UBQDNI"),
     { id: "loop-NHL9UBQDNI", code: "NHL9UBQDNI", kind: "paid", type: "expense", amount: 20, fee: 0, date: today, description: "Paid to NEXA PHARMACY", category: "Health" });
 
+// a friend sent to your Loop (phone first, then name; "LOOP ref" in lower case)
+assert.deepEqual(one("You have received KES.350.00 from 254113678439, STANLEY KIMEU NICHOLAS, LOOP ref NHE369EZSLTN on 28/11/2026 16:22:47."),
+    { id: "loop-NHE369EZSLTN", code: "NHE369EZSLTN", kind: "received", type: "income", amount: 350, fee: 0, date: "2026-11-28", description: "Received from STANLEY KIMEU NICHOLAS", category: "Money Received" });
+
 // a payment to a number, and a till with no name rule: filed by type
 assert.equal(one("You have successfully sent KES.1,200.00 to 254712345678. LOOP Ref ABCDEFGH12").description, "Sent to 254712345678");
 assert.equal(one("You have successfully sent KES.1,200.00 to JOHN DOE. LOOP Ref ABCDEFGH13").category, "Send Money");

@@ -20,7 +20,7 @@ public class SmsReceiver extends BroadcastReceiver {
         for (SmsMessage m : parts) sb.append(m.getMessageBody());
         final String text = sb.toString();
         // Loop texts are recognised by their sender name or, failing that, by the "LOOP Ref" every Loop transaction text carries.
-        boolean ours = sender.contains("MPESA") || sender.contains("SHWARI") || sender.contains("KCB") || sender.contains("LOOP") || text.contains("LOOP Ref");
+        boolean ours = sender.contains("MPESA") || sender.contains("SHWARI") || sender.contains("KCB") || sender.contains("LOOP") || text.toUpperCase(Locale.ROOT).contains("LOOP REF");
         android.util.Log.i("PesaTrack", "SMS received, sender=" + sender + ", used=" + ours);
         if (!ours) return;
         Sender.noteSms(context.getApplicationContext());
