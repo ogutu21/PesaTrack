@@ -234,6 +234,64 @@ final class MpesaParser {
         return t;
     }
 
+    // ---------- Loop (loop.co.ke): same rules as parseLoop() in public/mpesa.js ----------
+    private static final String L_AMT = "KES\\.?\\s*([\\d,]+(?:\\.\\d{1,2})?)";
+    private static final String L_DT = "(\\d{1,2})/(\\d{1,2})/(\\d{4})(?:\\s+\\d{1,2}:\\d{2}(?::\\d{2})?)?";
+    private static final String L_REF = "([A-Z0-9]{8,})";
+    private static final String L_TAIL = "(?:,?\\s*M-?Pesa Ref\\s+[A-Z0-9]+)?(?:\\s+on\\s+" + L_DT + ")?";
+    private static final Pattern[] LOOP_RE = {
+        Pattern.compile("credited your\\s+(.+?)\\s+account with\\s+" + L_AMT + "\\s+via M-?Pesa from\\s+\\d{9,12}(?:\\s+on\\s+" + L_DT + ")?\\.?\\s*Fee charged is\\s+" + L_AMT + "\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, CI),
+        Pattern.compile("your M-?Pesa transfer of\\s+" + L_AMT + "\\s+to\\s+(\\d{9,12})\\s+has been successfully processed\\.?\\s*Fee charged is\\s+" + L_AMT + "\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, CI),
+        Pattern.compile(L_AMT + "\\s+received on M-?PESA from\\s+(.+?)\\s*-\\s*\\d{9,12}\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, CI),
+        Pattern.compile("successfully sent\\s+" + L_AMT + "\\s+to\\s+(.+?)\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, CI)
+    };
+
+    private static Item loopItem(String ref, String kind, String type, String amount, String fee, String d, String mo, String y, String description, String guessed) {
+        double amt = toNumber(amount);
+        if (!(amt > 0)) return null;
+        String date;
+        if (d != null) { date = toISODate(d, mo, y); if (date == null) return null; }
+        else { java.util.Calendar now = java.util.Calendar.getInstance(); date = now.get(java.util.Calendar.YEAR) + "-" + pad2(now.get(java.util.Calendar.MONTH) + 1) + "-" + pad2(now.get(java.util.Calendar.DAY_OF_MONTH)); }
+        Item it = new Item();
+        it.id = "loop-" + ref; it.code = ref; it.kind = kind; it.type = type; it.amount = amt; it.fee = fee == null ? 0 : toNumber(fee); it.date = date;
+        it.description = description.length() > 100 ? description.substring(0, 100) : description;
+        it.category = guessed.equals("Other") ? fallbackCategory(kind, type, description) : guessed;
+        return it;
+    }
+
+    private static Item loopBuild(int k, Matcher m) {
+        if (k == 0) {   // topped up Loop from your own M-Pesa
+            boolean first = m.group(3) != null;
+            return loopItem(m.group(7), "received", "income", m.group(2), m.group(6), first ? m.group(3) : m.group(8), first ? m.group(4) : m.group(9), first ? m.group(5) : m.group(10), "Loop top-up from M-Pesa", "Own transfers");
+        }
+        if (k == 1)     // sent from Loop to an M-Pesa number
+            return loopItem(m.group(4), "sent", "expense", m.group(1), m.group(3), m.group(5), m.group(6), m.group(7), "Sent to " + m.group(2), "Send Money");
+        if (k == 2) {   // someone paid your Loop through M-Pesa
+            String name = cleanName(m.group(2));
+            return loopItem(m.group(3), "received", "income", m.group(1), null, m.group(4), m.group(5), m.group(6), "Received from " + name, guessCategory(name, "income"));
+        }
+        Matcher till = Pattern.compile("^(.+?)\\s*-\\s*\\d{3,}$").matcher(m.group(2).trim());   // a payment to a till (NAME-123456) or a number
+        boolean isTill = till.find();
+        String name = cleanName(isTill ? till.group(1) : m.group(2));
+        return loopItem(m.group(3), isTill ? "paid" : "sent", "expense", m.group(1), null, m.group(4), m.group(5), m.group(6), (isTill ? "Paid to " : "Sent to ") + name, guessCategory(name, "expense"));
+    }
+
+    private static class LoopResult { final List<Item> items = new ArrayList<>(); String rest = ""; }   // rest = the text after the Loop messages are taken out
+
+    private static LoopResult parseLoop(String text) {
+        LoopResult out = new LoopResult();
+        String rest = text.replaceAll("\\s+", " ").trim();
+        for (int k = 0; k < LOOP_RE.length; k++) {
+            Matcher m = LOOP_RE[k].matcher(rest);
+            StringBuffer sb = new StringBuffer();
+            while (m.find()) { Item it = loopBuild(k, m); if (it != null) out.items.add(it); m.appendReplacement(sb, " "); }
+            m.appendTail(sb);
+            rest = sb.toString();
+        }
+        out.rest = rest.trim();
+        return out;
+    }
+
     static List<Transfer> parseTransfers(String text) {
         List<Transfer> out = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
@@ -248,7 +306,12 @@ final class MpesaParser {
     static List<Item> parse(String text) {
         List<Item> items = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
-        for (String[] msg : splitMessages(text == null ? "" : text)) {
+        String all = text == null ? "" : text;
+        LoopResult loop = parseLoop(all);
+        String rest = loop.rest;
+        for (Item li : loop.items) if (seen.add(li.id)) items.add(li);
+        if (!loop.items.isEmpty() && !find("confirmed|fuliza", rest)) rest = "";   // only Loop messages in this text: nothing left to read
+        for (String[] msg : splitMessages(rest)) {
             Item it = parseOne(msg[0], msg[1]);
             if (it == null) {   // a Fuliza borrowing message: its access fee is a real expense
                 Transfer f = parseFuliza(msg[0], msg[1]);

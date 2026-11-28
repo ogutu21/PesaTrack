@@ -23,6 +23,7 @@ export const BUILTIN = [
     I("Rental Income", "🏘️", "#4f46e5"), I("Investment Returns", "📈", "#15803d"), I("Gifts Received", "🎀", "#db2777"),
     I("Refunds", "🔄", "#0284c7"), I("Loan Received", "🤲", "#9333ea"), I("Money Received", "📥", "#0891b2"),
     // ---- both ----
+    { name: "Own transfers", icon: "🔁", color: "#64748b", type: "both" },   // moves between your own accounts: listed, but not counted as income or spending
     { name: "Other", icon: "💰", color: "#6b7280", type: "both" }
 ];
 

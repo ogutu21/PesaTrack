@@ -1,7 +1,7 @@
 // Run from the project root: node tests/extras.test.mjs
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url"; import { resolve } from "node:path";
-const { otherList, regroupCategory, peopleOut, feeBreakdown, spendByCategory, sentences } = await import(pathToFileURL(resolve("public/extras-core.js")).href);
+const { otherList, regroupCategory, ownTransferIds, peopleOut, feeBreakdown, spendByCategory, sentences } = await import(pathToFileURL(resolve("public/extras-core.js")).href);
 const tx = (id, description, type, category, date, amount, createdAt = "") => ({ id, description, type, category, date, amount, createdAt });
 const fmt = n => "Ksh " + Math.round(n).toLocaleString("en-US");
 
@@ -34,6 +34,23 @@ const ppl = peopleOut([
 ], "2026-11");
 assert.deepEqual(ppl.map(p => [p.name, p.total, p.count]), [["NAIVAS", 900, 1], ["MCVAY OGUTU", 800, 2]]);
 assert.deepEqual(peopleOut([tx("3", "Sent to  mcvay  ogutu", "expense", "x", "2026-10-09", 100), tx("1", "Sent to MCVAY OGUTU", "expense", "x", "2026-11-02", 500)], null).map(p => p.total), [600]);
+
+// moves between your own accounts (M-Pesa <-> Loop)
+const own = ownTransferIds([
+    tx("loop-T1", "Loop top-up from M-Pesa", "income", "Money Received", "2026-11-26", 500),
+    tx("loop-X1", "Sent to 254705462626", "expense", "Send Money", "2026-11-27", 140),
+    tx("loop-X1-fee", "Loop fee (X1)", "expense", "Fees & Charges", "2026-11-27", 5.75),
+    tx("mpesa-R1", "Received from LOOP B2C", "income", "Money Received", "2026-11-27", 140),
+    tx("loop-X2", "Sent to 254711111111", "expense", "Send Money", "2026-11-20", 300),                 // no matching M-Pesa message: a real payment
+    tx("mpesa-R2", "Received from LOOP B2C", "income", "Money Received", "2026-11-28", 999),             // from someone else's Loop: real income
+    tx("loop-X3", "Sent to 254705462626", "expense", "Own transfers", "2026-11-01", 50),                 // already filed
+    tx("loop-Y", "Received from JANE", "income", "Money Received", "2026-11-22", 140),
+    tx("mpesa-C1", "Sent to LOOP C2B for account", "expense", "Pay Bill", "2026-11-26", 500),            // M-Pesa side of the top-up
+    tx("mpesa-C1-fee", "M-Pesa fee (C1)", "expense", "Fees & Charges", "2026-11-26", 5),
+    tx("mpesa-C2", "Sent to LOOP C2B for account", "expense", "Pay Bill", "2026-11-10", 700)             // no Loop message for it: left alone
+]);
+assert.deepEqual(own.sort(), ["loop-T1", "loop-X1", "mpesa-C1", "mpesa-R1"]);
+assert.deepEqual(peopleOut([tx("1", "Sent to 254705462626", "expense", "Own transfers", "2026-11-02", 500), tx("2", "Paid to NAIVAS", "expense", "Groceries", "2026-11-03", 900)], "2026-11").map(p => p.name), ["NAIVAS"]);
 
 // fees
 const f = [

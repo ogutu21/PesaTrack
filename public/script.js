@@ -333,7 +333,7 @@ function byNewest(a, b) {
 }
 
 function renderRecentTransactions() {
-    const recent = [...visible()].sort(byNewest).slice(0, 5);
+    const recent = [...listVisible()].sort(byNewest).slice(0, 5);
     $("recentTransactions").innerHTML = recent.length
         ? recent.map(transactionHTML).join("")
         : emptyState("💳", "No transactions yet", "Add your first transaction to get started.");
@@ -346,7 +346,7 @@ function renderTransactions() {
     const tag = $("tagFilter").value;
     const sort = $("sortFilter").value;
 
-    let list = visible().filter(t =>
+    let list = listVisible().filter(t =>
         (!search || [t.description, t.category, t.note || "", ...(t.tags || []).flatMap(x => [x, "#" + x])].join(" ").toLowerCase().includes(search)) &&
         (type === "all" || t.type === type) &&
         (category === "all" || t.category === category) &&
@@ -534,8 +534,11 @@ function monthLabel(key) {
     const [y, m] = key.split("-").map(Number);
     return new Date(y, m - 1, 1).toLocaleDateString("en-KE", { month: "long", year: "numeric" });
 }
-const inMonth = key => transactions.filter(t => monthKey(t.date) === key);
-function visible() { return selectedMonth === "all" ? transactions : inMonth(selectedMonth); }
+// Moves between your own accounts ("Own transfers") are listed but not counted as income or spending.
+const counted = t => t.category !== "Own transfers";
+const inMonth = key => transactions.filter(t => monthKey(t.date) === key && counted(t));
+function visible() { return selectedMonth === "all" ? transactions.filter(counted) : inMonth(selectedMonth); }
+function listVisible() { return selectedMonth === "all" ? transactions : transactions.filter(t => monthKey(t.date) === selectedMonth); }
 
 function renderMonthBar() {
     const all = selectedMonth === "all";
@@ -822,7 +825,7 @@ function openMpesaImport(prefill = "") {
             txs.push({ id: i.id, description: i.description, amount: i.amount, type: i.type,
                 category: i.category, date: i.date, createdAt: now });
             if (parsed.fees && i.fee > 0 && !existing.has(`${i.id}-fee`)) {
-                txs.push({ id: `${i.id}-fee`, description: `M-Pesa fee (${i.code || "SMS"})`, amount: i.fee,
+                txs.push({ id: `${i.id}-fee`, description: `${i.id.startsWith("loop-") ? "Loop" : "M-Pesa"} fee (${i.code || "SMS"})`, amount: i.fee,
                     type: "expense", category: "Fees & Charges", date: i.date, createdAt: now });
             }
         });

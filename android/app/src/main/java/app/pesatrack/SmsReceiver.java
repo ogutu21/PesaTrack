@@ -7,7 +7,7 @@ import android.provider.Telephony;
 import android.telephony.SmsMessage;
 import java.util.Locale;
 
-// Runs when any SMS arrives. Only messages from M-Pesa, M-Shwari or KCB senders are used; everything else is ignored and never leaves the phone.
+// Runs when any SMS arrives. Only messages from M-Pesa, M-Shwari, KCB or Loop are used; everything else is ignored and never leaves the phone.
 public class SmsReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         if (!Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(intent.getAction())) return;
@@ -16,13 +16,14 @@ public class SmsReceiver extends BroadcastReceiver {
         String from = parts[0].getOriginatingAddress();
         if (from == null) return;
         String sender = from.toUpperCase(Locale.ROOT).replaceAll("[^A-Z]", "");   // "M-PESA", "MPESA", "M-Shwari", "KCB" ...
-        boolean ours = sender.contains("MPESA") || sender.contains("SHWARI") || sender.contains("KCB");
-        android.util.Log.i("PesaTrack", "SMS received, sender=" + sender + ", used=" + ours);
-        if (!ours) return;
-        Sender.noteSms(context.getApplicationContext());
         StringBuilder sb = new StringBuilder();
         for (SmsMessage m : parts) sb.append(m.getMessageBody());
         final String text = sb.toString();
+        // Loop texts are recognised by their sender name or, failing that, by the "LOOP Ref" every Loop transaction text carries.
+        boolean ours = sender.contains("MPESA") || sender.contains("SHWARI") || sender.contains("KCB") || sender.contains("LOOP") || text.contains("LOOP Ref");
+        android.util.Log.i("PesaTrack", "SMS received, sender=" + sender + ", used=" + ours);
+        if (!ours) return;
+        Sender.noteSms(context.getApplicationContext());
         final Context app = context.getApplicationContext();
         final PendingResult pending = goAsync();
         new Thread(() -> {

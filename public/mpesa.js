@@ -194,10 +194,54 @@ function parseOne({ code, body }) {
 }
 
 // Returns { items: [...], transfers: [...], skipped: [{ reason, text }] }
+// ---------- Loop (loop.co.ke) ----------
+// Loop texts carry a "LOOP Ref" instead of an M-Pesa code, and may arrive several in one paste. Each kind is matched on its own.
+const L_AMT = "KES\\.?\\s*([\\d,]+(?:\\.\\d{1,2})?)";
+const L_DT = "(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})(?:\\s+\\d{1,2}:\\d{2}(?::\\d{2})?)?";
+const L_REF = "([A-Z0-9]{8,})";
+const L_TAIL = "(?:,?\\s*M-?Pesa Ref\\s+[A-Z0-9]+)?(?:\\s+on\\s+" + L_DT + ")?";
+const LOOP_RULES = [
+    // you topped up Loop from your own M-Pesa
+    [new RegExp("credited your\\s+(.+?)\\s+account with\\s+" + L_AMT + "\\s+via M-?Pesa from\\s+\\d{9,12}(?:\\s+on\\s+" + L_DT + ")?\\.?\\s*Fee charged is\\s+" + L_AMT + "\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, "gi"),
+        a => loopItem(a[7], "received", "income", a[2], a[6], a[3] ? [a[3], a[4], a[5]] : [a[8], a[9], a[10]], "Loop top-up from M-Pesa", "Own transfers")],
+    // you sent money from Loop to an M-Pesa number
+    [new RegExp("your M-?Pesa transfer of\\s+" + L_AMT + "\\s+to\\s+(\\d{9,12})\\s+has been successfully processed\\.?\\s*Fee charged is\\s+" + L_AMT + "\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, "gi"),
+        a => loopItem(a[4], "sent", "expense", a[1], a[3], [a[5], a[6], a[7]], "Sent to " + a[2], "Send Money")],
+    // someone paid your Loop through M-Pesa
+    [new RegExp(L_AMT + "\\s+received on M-?PESA from\\s+(.+?)\\s*-\\s*\\d{9,12}\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, "gi"),
+        a => { const name = cleanName(a[2]); return loopItem(a[3], "received", "income", a[1], 0, [a[4], a[5], a[6]], "Received from " + name, guessCategory(name, "income")); }],
+    // a payment from Loop to a till (NAME-123456) or a number
+    [new RegExp("successfully sent\\s+" + L_AMT + "\\s+to\\s+(.+?)\\.?\\s*LOOP Ref\\s+" + L_REF + L_TAIL, "gi"),
+        a => {
+            const till = /^(.+?)\s*-\s*\d{3,}$/.exec(a[2].trim()), name = cleanName(till ? till[1] : a[2]);
+            return loopItem(a[3], till ? "paid" : "sent", "expense", a[1], 0, [a[4], a[5], a[6]], (till ? "Paid to " : "Sent to ") + name, guessCategory(name, "expense"));
+        }]
+];
+
+function loopItem(ref, kind, type, amount, fee, dmy, description, guessed) {
+    const amt = toNumber(amount);
+    if (!(amt > 0)) return null;
+    const date = dmy && dmy[0] ? toISODate(dmy[0], dmy[1], dmy[2]) : nowStamp().date;   // some Loop texts carry no date: today's is used
+    if (!date) return null;
+    const category = guessed === "Other" ? fallbackCategory(kind, type, description) : guessed;
+    return { id: `loop-${ref}`, code: ref, kind, type, amount: amt, fee: toNumber(fee || 0), date, description: description.slice(0, 100), category };
+}
+
+// Pulls the Loop messages out of the text. Returns the items and what is left over for the M-Pesa reader.
+function parseLoop(text) {
+    const items = [];
+    let rest = text.replace(/\s+/g, " ").trim();
+    for (const [re, build] of LOOP_RULES) rest = rest.replace(re, (...a) => { const it = build(a); if (it) items.push(it); return " "; });
+    return { items, rest: rest.trim() };
+}
+
 // transfers = moves to/from your own M-Shwari or KCB M-PESA savings (balances, not income or spending)
 export function parseMpesa(text) {
     const items = [], transfers = [], skipped = [], seen = new Set();
-    for (const msg of splitMessages(String(text || ""))) {
+    const loop = parseLoop(String(text || ""));
+    for (const it of loop.items) if (!seen.has(it.id)) { seen.add(it.id); items.push(it); }
+    const mpesaText = loop.items.length && !/confirmed|fuliza/i.test(loop.rest) ? "" : loop.rest;   // only Loop messages in this text: nothing left to read
+    for (const msg of splitMessages(mpesaText)) {
         const r = parseOne(msg);
         if (r.skip) skipped.push({ reason: r.skip, text: msg.body.slice(0, 80) });
         else if (r.transfer) {

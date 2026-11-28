@@ -14,7 +14,7 @@ final class SummaryMath {
     private final Map<String, Double> byCategory = new HashMap<>();
 
     void add(String type, String category, double amount) {
-        if (!(amount > 0)) return;
+        if (!(amount > 0) || "Own transfers".equals(category)) return;   // moves between your own accounts are not income or spending
         count++;
         if ("income".equals(type)) { income += amount; return; }
         expenses += amount;

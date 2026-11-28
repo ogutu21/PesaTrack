@@ -23,7 +23,7 @@ export async function processInbox(docs, deps, now = new Date().toISOString()) {
                 await deps.save({ id: it.id, description: it.description, amount: it.amount, type: it.type, category: learnedCategory(it, learned), date: it.date, createdAt: now });
                 out.added++;
                 if (it.fee > 0) {
-                    await deps.save({ id: `${it.id}-fee`, description: `M-Pesa fee (${it.code || "SMS"})`, amount: it.fee, type: "expense",
+                    await deps.save({ id: `${it.id}-fee`, description: `${it.id.startsWith("loop-") ? "Loop" : "M-Pesa"} fee (${it.code || "SMS"})`, amount: it.fee, type: "expense",
                         category: "Fees & Charges", date: it.date, createdAt: now });
                 }
             }

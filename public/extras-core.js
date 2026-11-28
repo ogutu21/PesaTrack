@@ -1,8 +1,8 @@
 // Review list, fee breakdown and "this month in words". Pure functions (no DOM, no Firebase) so they can be tested.
 import { payeeKey } from "./payee-core.js";
 
-const isMpesa = t => String(t && t.id || "").startsWith("mpesa-");
-const feeKind = t => { const id = String(t && t.id || ""); return /^mpesa-.+-fzfee$/.test(id) ? "fuliza" : /^mpesa-.+-fee$/.test(id) ? "fee" : ""; };
+const isMpesa = t => /^(mpesa|loop)-/.test(String(t && t.id || ""));
+const feeKind = t => { const id = String(t && t.id || ""); return /^mpesa-.+-fzfee$/.test(id) ? "fuliza" : /^(mpesa|loop)-.+-fee$/.test(id) ? "fee" : ""; };
 const monthOf = d => String(d || "").slice(0, 7);
 const nameOf = d => String(d || "").replace(/^(sent to|paid to|received from)\s+/i, "").trim();
 const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -25,12 +25,34 @@ export function regroupCategory(t) {
     return null;
 }
 
+// ---------- moves between your own accounts ----------
+// Ids of transactions that are really you moving your own money (M-Pesa <-> Loop), so they can be filed as "Own transfers":
+// Loop top-ups from your M-Pesa, and a send from Loop to a number paired with the "received from LOOP" M-Pesa message of the same amount (same day or next).
+const dayNum = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : NaN; };
+export function ownTransferIds(transactions) {
+    const list = transactions || [], ids = [], used = new Set();
+    const open = t => t.category !== "Own transfers" && !feeKind(t);
+    for (const t of list) if (/^loop-/.test(String(t.id)) && t.type === "income" && open(t) && /^Loop top-up from M-Pesa/i.test(t.description || "")) ids.push(t.id);
+    const back = list.filter(t => /^mpesa-/.test(String(t.id)) && t.type === "income" && open(t) && /^Received from LOOP\b/i.test(t.description || ""));
+    for (const s of list.filter(t => /^loop-/.test(String(t.id)) && t.type === "expense" && open(t) && /^Sent to \d{9,12}$/.test(t.description || ""))) {
+        const r = back.find(b => !used.has(b.id) && Number(b.amount) === Number(s.amount) && Math.abs(dayNum(b.date) - dayNum(s.date)) <= 1);
+        if (r) { used.add(r.id); ids.push(s.id, r.id); }
+    }
+    // the M-Pesa side of a top-up ("sent to LOOP C2B for account ...") next to the Loop message for the same amount
+    const topups = list.filter(t => /^loop-/.test(String(t.id)) && t.type === "income" && /^Loop top-up from M-Pesa/i.test(t.description || "")), usedUp = new Set();
+    for (const m of list.filter(t => /^mpesa-/.test(String(t.id)) && t.type === "expense" && open(t) && /^Sent to LOOP C2B\b/i.test(t.description || ""))) {
+        const u = topups.find(x => !usedUp.has(x.id) && Number(x.amount) === Number(m.amount) && Math.abs(dayNum(x.date) - dayNum(m.date)) <= 1);
+        if (u) { usedUp.add(u.id); ids.push(m.id); }
+    }
+    return ids;
+}
+
 // ---------- money out, by person or till ----------
 // One row per name you sent to or paid, biggest first. month = "YYYY-MM" or null for everything.
 export function peopleOut(transactions, month) {
     const by = new Map();
     for (const t of transactions || []) {
-        if (!t || t.type !== "expense" || (month && monthOf(t.date) !== month)) continue;
+        if (!t || t.type !== "expense" || t.category === "Own transfers" || (month && monthOf(t.date) !== month)) continue;
         const key = payeeKey(t.description, "expense"); if (!key) continue;
         const row = by.get(key) || { key, name: nameOf(t.description), total: 0, count: 0 };
         row.total += Number(t.amount) || 0; row.count++; by.set(key, row);

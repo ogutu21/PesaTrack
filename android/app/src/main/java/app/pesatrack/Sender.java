@@ -124,7 +124,7 @@ final class Sender {
                 if (!"fuliza-fee".equals(it.kind) && (code == 200 || code == -1) && firstTime(c, it.id)) Notifier.captured(c, it, code == -1);   // a Fuliza fee gets the Fuliza notification instead   // offline: told right away, saved when the internet is back
                 if (code != 200 && code != 409 && code != 400) { allDone = false; continue; }   // 409 = already added, 400 = can't be saved; both are finished
                 if (it.fee > 0 && (code == 200 || code == 409)) {
-                    int fc = create(c, it.id + "-fee", txFields(it.id + "-fee", "M-Pesa fee (" + (it.code == null ? "SMS" : it.code) + ")", it.fee, "expense", "Fees & Charges", it.date));
+                    int fc = create(c, it.id + "-fee", txFields(it.id + "-fee", (it.id.startsWith("loop-") ? "Loop fee (" : "M-Pesa fee (") + (it.code == null ? "SMS" : it.code) + ")", it.fee, "expense", "Fees & Charges", it.date));
                     if (fc != 200 && fc != 409 && fc != 400) allDone = false;
                 }
             }

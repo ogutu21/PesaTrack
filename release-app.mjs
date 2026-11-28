@@ -14,7 +14,7 @@ if (!versionCode || !versionName) { console.log("✗ couldn't read the version f
 
 const manifest = "public/app/version.json";
 let old = {}; try { old = JSON.parse(readFileSync(manifest, "utf8")); } catch {}
-const arg = process.argv[2] || "";
+const arg = process.argv.slice(2).find(a => !a.startsWith("--")) || "";
 const fromArg = (arg.match(/\/d\/([A-Za-z0-9_-]{20,})/) || arg.match(/[?&]id=([A-Za-z0-9_-]{20,})/) || arg.match(/^([A-Za-z0-9_-]{25,})$/) || [])[1];
 const id = fromArg || old.driveId;
 if (arg && !fromArg) { console.log("✗ that doesn't look like a Google Drive file link"); process.exit(1); }
