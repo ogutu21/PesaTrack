@@ -273,9 +273,17 @@ function setSpark(amountId, cls, values, color) {
     el.innerHTML = sparkHTML(values, color);
 }
 
+let liveMpesa = () => null;   // set once the savings card is up: your M-Pesa balance from the newest M-Pesa message
 function updateDashboard() {
     const t = calculateTotals();
-    setAmount($("balanceAmount"), t.balance, formatCurrency);
+    // "Current Balance" is what is really in M-Pesa right now (from the M-Pesa message) when looking at all time or this month;
+    // for an older month it stays income minus spending for that month.
+    const live = selectedMonth === "all" || selectedMonth === currentMonthKey() ? liveMpesa() : null;
+    setAmount($("balanceAmount"), live ? live.balance : t.balance, formatCurrency);
+    let note = $("balanceNote");
+    if (!note) { note = document.createElement("small"); note.id = "balanceNote"; note.className = "balance-note"; $("balanceAmount").after(note); }
+    note.textContent = live ? `M-Pesa balance${live.when ? " · as of " + live.when : ""}` : "";
+    note.hidden = !live;
     setAmount($("incomeAmount"), t.income, formatCurrency);
     setAmount($("expenseAmount"), t.expenses, formatCurrency);
     // Third tile: what is left in your budgets, or the savings rate if you have none.
@@ -924,7 +932,8 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && quickAdd.c
 // ---------- app lock (PIN / fingerprint) ----------
 const appLock = initAppLock({ $, toast, confirmDialog, escapeHTML, logout });
 const inbox = initInbox({ $, toast, confirmDialog, escapeHTML });
-const savings = initSavings({ $, escapeHTML, formatCurrency });
+const savings = initSavings({ $, escapeHTML, formatCurrency, onChange: () => updateDashboard() });
+liveMpesa = () => savings.mpesa();
 const payees = initPayees();
 
 // ---------- auth + live data ----------

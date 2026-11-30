@@ -5,7 +5,7 @@ import { collection, onSnapshot } from "https://www.gstatic.com/firebasejs/12.2.
 const NAMES = { mpesa: "M-Pesa", mshwari: "M-Shwari", kcb: "KCB M-PESA" };
 const ORDER = ["mpesa", "mshwari", "kcb"];
 
-export function initSavings({ $, escapeHTML: esc, formatCurrency: money }) {
+export function initSavings({ $, escapeHTML: esc, formatCurrency: money, onChange }) {
     let unsub = null, card = null, docs = {};
 
     function ensureCard() {
@@ -49,14 +49,16 @@ export function initSavings({ $, escapeHTML: esc, formatCurrency: money }) {
         el.innerHTML = saved + debt;
     }
 
-    function stop() { if (unsub) unsub(); unsub = null; docs = {}; if (card) { card.hidden = true; } }
+    function stop() { if (unsub) unsub(); unsub = null; docs = {}; if (card) { card.hidden = true; } if (onChange) onChange(); }
 
     return {
+        // The M-Pesa balance as the newest M-Pesa message reported it, or null if none yet.
+        mpesa() { const d = docs.mpesa; return d && typeof d.balance === "number" ? { balance: d.balance, when: stamp(d.asOf) } : null; },
         onUser(user) {
             stop();
             if (!user) return;
             unsub = onSnapshot(collection(db, "users", user.uid, "savings"),
-                snap => { docs = {}; snap.docs.forEach(d => { docs[d.id] = d.data(); }); render(); },
+                snap => { docs = {}; snap.docs.forEach(d => { docs[d.id] = d.data(); }); render(); if (onChange) onChange(); },
                 e => console.warn("Savings:", e));
         }
     };

@@ -21,3 +21,6 @@
 .fee-amt { font-variant-numeric: tabular-nums; }
 body.hide-amounts :is(.summary-card h3, .transaction-amount, .category-value, .legend-value, .donut-total, .budget-top, .budget-note, .stat-tile strong, .stat-tile span, .att-text span, .savings-head strong, .savings-row strong, .savings-row small, .savings-debt strong, .savings-debt small, .xhead strong, .xnote, .fee-amt, .people-amt, .people-name small) { filter: blur(7px); transition: filter .15s; user-select: none; }
 @media (prefers-reduced-motion: reduce) { body.hide-amounts * { transition: none !important; } }
+.balance-note { display: block; margin-top: 6px; font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.78); }
+.balance-note[hidden] { display: none; }
+body.hide-amounts .balance-note { filter: none; }
