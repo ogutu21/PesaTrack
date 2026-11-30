@@ -60,11 +60,11 @@ service cloud.firestore {
       allow update: if false;
     }
 
-    // savings-v1: balances held in your own M-Shwari / KCB M-PESA, read from your M-Pesa messages. Only you can read or write them.
+    // savings-v1: balances held in your own M-Shwari / KCB M-PESA, and your M-Pesa balance (acct mpesa), read from your M-Pesa messages. Only you can read or write them.
     match /users/{userId}/savings/{acct} {
       allow read, delete: if request.auth != null && request.auth.uid == userId;
       allow create, update: if request.auth != null && request.auth.uid == userId
-        && acct in ['mshwari', 'kcb', 'fuliza']
+        && acct in ['mshwari', 'kcb', 'fuliza', 'mpesa']
         && request.resource.data.keys().hasOnly(['balance', 'asOf', 'lastAmount', 'lastDir', 'lastDate', 'due', 'limit', 'updatedAt'])
         && request.resource.data.balance is number && request.resource.data.balance >= 0 && request.resource.data.balance < 1000000000000
         && request.resource.data.lastAmount is number && request.resource.data.lastAmount >= 0 && request.resource.data.lastAmount < 1000000000000

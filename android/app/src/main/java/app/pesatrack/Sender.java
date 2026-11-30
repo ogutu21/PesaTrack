@@ -108,12 +108,16 @@ final class Sender {
         if (hasAuth(c)) {
             List<MpesaParser.Item> items = MpesaParser.parse(text);
             List<MpesaParser.Transfer> transfers = MpesaParser.parseTransfers(text);
-            if (items.isEmpty() && transfers.isEmpty()) { note(c, "nothing to add from that message"); return true; }   // not a message we understand (Fuliza notice, reversal, other text)
+            if (items.isEmpty() && transfers.isEmpty() && MpesaParser.parseBalances(text).isEmpty()) { note(c, "nothing to add from that message"); return true; }   // not a message we understand (Fuliza notice, reversal, other text)
             boolean allDone = true;
             for (MpesaParser.Transfer tr : transfers) {
                 int sc = saveSavings(c, tr);
                 if ((sc == 200 && lastSavingsChanged || sc == -1) && firstTime(c, "sv" + tr.code)) Notifier.savings(c, tr, sc == -1);
                 if (sc != 200 && sc != 400) allDone = false;
+            }
+            for (MpesaParser.Transfer bal : MpesaParser.parseBalances(text)) {
+                int bc = saveSavings(c, bal);   // your M-Pesa balance: no notification; only a lost connection is worth retrying
+                if (bc == -1 || bc >= 500) allDone = false;
             }
             JSONObject learned = items.isEmpty() ? new JSONObject() : payeeMap(c);   // categories you chose before for the same payee
             for (MpesaParser.Item it : items) {

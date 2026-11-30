@@ -6,13 +6,14 @@ const corpus = JSON.parse(readFileSync(join(here, "corpus.json"), "utf8"));
 const out = mkdtempSync(join(tmpdir(), "parity-"));
 execFileSync("javac", ["-d", out, join(here, "../android/app/src/main/java/app/pesatrack/MpesaParser.java"), join(here, "ParityMain.java")], { stdio: "inherit" });
 const java = JSON.parse(execFileSync("java", ["-cp", out, "app.pesatrack.ParityMain", join(here, "corpus.json")], { env: { ...process.env, JAVA_TOOL_OPTIONS: "" } }).toString());
-let items = 0, transfers = 0;
+let items = 0, transfers = 0, balances = 0;
 corpus.forEach((text, i) => {
     const r = parseMpesa(text);
     const js = { items: r.items.map(({ id, code, kind, type, amount, fee, date, description, category }) => ({ id, code, kind, type, amount, fee, date, description, category })),
-                 transfers: r.transfers.map(({ code, account, dir, amount, balance, date, asOf, due, limit, fee }) => ({ code, account, dir, amount, balance, date, asOf: account === "fuliza" ? asOf.slice(0, 10) : asOf, due: due ?? null, limit: limit ?? null, fee: fee ?? 0 })) };
+                 transfers: r.transfers.map(({ code, account, dir, amount, balance, date, asOf, due, limit, fee }) => ({ code, account, dir, amount, balance, date, asOf: account === "fuliza" ? asOf.slice(0, 10) : asOf, due: due ?? null, limit: limit ?? null, fee: fee ?? 0 })),
+                 balances: r.balances.map(({ code, dir, amount, balance, date, asOf }) => ({ code, dir, amount, balance, date, asOf })) };
     java[i].transfers.forEach(t => { if (t.account === "fuliza") t.asOf = t.asOf.slice(0, 10); });   // Fuliza messages have no time: compare the day only
-    items += js.items.length; transfers += js.transfers.length;
+    items += js.items.length; transfers += js.transfers.length; balances += js.balances.length;
     assert.deepEqual(java[i], js, `message ${i}: ${text.slice(0, 60)}`);
 });
-console.log(`parity: ${corpus.length} messages, ${items} transactions, ${transfers} savings transfers, Java == JavaScript`);
+console.log(`parity: ${corpus.length} messages, ${items} transactions, ${transfers} savings transfers, ${balances} M-Pesa balances, Java == JavaScript`);

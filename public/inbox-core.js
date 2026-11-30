@@ -15,9 +15,10 @@ export async function processInbox(docs, deps, now = new Date().toISOString()) {
     try { if (deps.payees) learned = (await deps.payees()) || {}; } catch {}   // memory unavailable: use the built-in guesses
     for (const d of docs) {
         try {
-            const { items, transfers } = parseMpesa(String(d.text || ""));
+            const { items, transfers, balances = [] } = parseMpesa(String(d.text || ""));
             if (!items.length && !transfers.length) { out.unreadable++; await deps.remove(d.id); continue; }
             for (const t of transfers) { if (deps.saveTransfer) await deps.saveTransfer(t); out.transfers++; }
+            for (const b of balances) { try { if (deps.saveBalance) await deps.saveBalance(b); } catch (e) { console.warn("M-Pesa balance not saved:", e); } }   // never blocks the transaction itself
             for (const it of items) {
                 if (await deps.exists(it.id)) { out.duplicates++; continue; }
                 await deps.save({ id: it.id, description: it.description, amount: it.amount, type: it.type, category: learnedCategory(it, learned), date: it.date, createdAt: now });

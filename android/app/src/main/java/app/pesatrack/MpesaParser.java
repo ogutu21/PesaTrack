@@ -20,7 +20,7 @@ final class MpesaParser {
 
     /** A move to or from your own M-Shwari / KCB M-PESA savings. Updates a balance; it is not income or spending. */
     static final class Transfer {
-        String code, account, dir, date, asOf;   // account: "mshwari" | "kcb" | "fuliza"; dir: "in" (into savings, or Fuliza repaid) | "out" (or Fuliza borrowed)
+        String code, account, dir, date, asOf;   // account: "mshwari" | "kcb" | "fuliza" | "mpesa"; dir: "in" (into savings, or Fuliza repaid) | "out" (or Fuliza borrowed)
         double amount, balance;   // for Fuliza, balance = what you still owe
         String due;               // Fuliza only: due date, yyyy-MM-dd, or null
         Double limit;             // Fuliza only: limit still available, or null
@@ -294,6 +294,37 @@ final class MpesaParser {
             rest = sb.toString();
         }
         out.rest = rest.trim();
+        return out;
+    }
+
+    // Your M-Pesa balance as each message reports it ("New M-PESA balance is Ksh315.69"). Same rules as mpesaBalance() in public/mpesa.js.
+    // Returned as Transfer objects with account "mpesa": dir "in" = money came into M-Pesa, "out" = money left it; amount = that transaction.
+    private static final Pattern MPESA_BAL = Pattern.compile("(?<!KCB\\s)M-?PESA\\s+balance\\s+is\\s+(?:Ksh\\.?\\s*)?([\\d,]+(?:\\.\\d{1,2})?)", CI);
+
+    static List<Transfer> parseBalances(String text) {
+        List<Transfer> out = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        LoopResult loop = parseLoop(text == null ? "" : text);
+        String rest = !loop.items.isEmpty() && !find("confirmed|fuliza", loop.rest) ? "" : loop.rest;
+        for (String[] msg : splitMessages(rest)) {
+            Matcher b = MPESA_BAL.matcher(msg[1]);
+            if (!b.find()) continue;
+            Transfer tr = parseTransfer(msg[0], msg[1]);
+            if (tr == null) tr = parseFuliza(msg[0], msg[1]);
+            Item it = tr == null ? parseOne(msg[0], msg[1]) : null;
+            String date = tr != null ? tr.date : it != null ? it.date : null;
+            if (date == null) continue;
+            int hh = 0, mm = 0;
+            Matcher tm = Pattern.compile("\\bat\\s+(\\d{1,2}):(\\d{2})\\s*(AM|PM)", CI).matcher(msg[1]);
+            if (tm.find()) { hh = Integer.parseInt(tm.group(1)) % 12 + (tm.group(3).equalsIgnoreCase("pm") ? 12 : 0); mm = Integer.parseInt(tm.group(2)); }
+            Transfer t = new Transfer();
+            t.code = msg[0]; t.account = "mpesa"; t.date = date;
+            t.amount = tr != null ? tr.amount : it.amount;
+            t.dir = tr != null ? (tr.dir.equals("in") ? "out" : "in") : (it.type.equals("income") ? "in" : "out");
+            t.balance = toNumber(b.group(1));
+            t.asOf = String.format(Locale.ROOT, "%sT%02d:%02d", date, hh, mm);
+            if (seen.add("B" + (msg[0] != null ? msg[0] : msg[1]))) out.add(t);
+        }
         return out;
     }
 

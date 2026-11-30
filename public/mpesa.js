@@ -238,14 +238,31 @@ function parseLoop(text) {
     return { items, rest: rest.trim() };
 }
 
+// "New M-PESA balance is Ksh315.69": the M-Pesa balance after this message (not the KCB M-PESA savings balance).
+const MPESA_BAL = /(?<!KCB\s)M-?PESA\s+balance\s+is\s+(?:Ksh\.?\s*)?([\d,]+(?:\.\d{1,2})?)/i;
+function mpesaBalance(msg, r) {
+    const b = MPESA_BAL.exec(msg.body);
+    if (!b || r.skip) return null;
+    const t = r.transfer, base = t || r.item;
+    if (!base || !base.date) return null;
+    const tm = msg.body.match(/\bat\s+(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+    let hh = 0, mm = 0;
+    if (tm) { hh = Number(tm[1]) % 12 + (/pm/i.test(tm[3]) ? 12 : 0); mm = Number(tm[2]); }
+    const dir = t ? (t.dir === "in" ? "out" : "in") : (base.type === "income" ? "in" : "out");   // money in to / out of M-Pesa
+    return { code: msg.code || null, account: "mpesa", dir, amount: base.amount, balance: toNumber(b[1]), date: base.date, asOf: `${base.date}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}` };
+}
+
 // transfers = moves to/from your own M-Shwari or KCB M-PESA savings (balances, not income or spending)
+// balances = your M-Pesa balance as each message reports it; only the newest one is kept when saved
 export function parseMpesa(text) {
-    const items = [], transfers = [], skipped = [], seen = new Set();
+    const items = [], transfers = [], balances = [], skipped = [], seen = new Set();
     const loop = parseLoop(String(text || ""));
     for (const it of loop.items) if (!seen.has(it.id)) { seen.add(it.id); items.push(it); }
     const mpesaText = loop.items.length && !/confirmed|fuliza/i.test(loop.rest) ? "" : loop.rest;   // only Loop messages in this text: nothing left to read
     for (const msg of splitMessages(mpesaText)) {
         const r = parseOne(msg);
+        const bal = mpesaBalance(msg, r);
+        if (bal && !seen.has("B" + (bal.code || msg.body))) { seen.add("B" + (bal.code || msg.body)); balances.push(bal); }
         if (r.skip) skipped.push({ reason: r.skip, text: msg.body.slice(0, 80) });
         else if (r.transfer) {
             const key = "T" + (r.transfer.code || msg.body);
@@ -257,5 +274,5 @@ export function parseMpesa(text) {
         }
         else if (!seen.has(r.item.id)) { seen.add(r.item.id); items.push(r.item); }
     }
-    return { items, transfers, skipped };
+    return { items, transfers, balances, skipped };
 }
