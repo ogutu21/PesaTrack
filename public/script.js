@@ -22,6 +22,7 @@ import { initAttention } from "./attention.js";
 import { initHome } from "./home.js";
 import { initInbox } from "./inbox.js";
 import { initSavings } from "./savings.js";
+import { initBalanceCheck, saveLedgerPoints } from "./balance-check.js";
 import { initPayees } from "./payees.js";
 import "./app-update.js";
 import { initExtras } from "./extras.js";   // tells the Android app when a newer version exists
@@ -796,7 +797,7 @@ function openMpesaImport(prefill = "") {
     overlay.querySelector("#mpesaParse").addEventListener("click", () => {
         const result = parseMpesa(overlay.querySelector("#mpesaText").value);
         parsed = {
-            skipped: result.skipped, fees: true,
+            skipped: result.skipped, fees: true, balances: result.balances,
             items: result.items.map(it => ({ ...it, dup: existing.has(it.id), selected: !existing.has(it.id) }))
         };
         renderResult();
@@ -839,6 +840,7 @@ function openMpesaImport(prefill = "") {
         });
         if (!txs.length) return;
         importTransactions(currentUser.uid, txs).catch(reportWriteError);
+        saveLedgerPoints(currentUser.uid, parsed.balances).catch(e => console.warn("Balance check points not saved:", e));
 
         // Make sure the imported transactions are visible.
         if (selectedMonth !== "all" && !txs.some(t => monthKey(t.date) === selectedMonth)) {
@@ -934,6 +936,7 @@ const appLock = initAppLock({ $, toast, confirmDialog, escapeHTML, logout });
 const inbox = initInbox({ $, toast, confirmDialog, escapeHTML });
 const savings = initSavings({ $, escapeHTML, formatCurrency, onChange: () => updateDashboard() });
 liveMpesa = () => savings.mpesa();
+const balanceCheck = initBalanceCheck({ $, escapeHTML, formatCurrency, monthLabel, getAll: () => transactions });
 const payees = initPayees();
 
 // ---------- auth + live data ----------
@@ -978,6 +981,7 @@ function renderAll() {
     features.render();
     home.render();
     extras.render();
+    balanceCheck.render();
 }
 
 // =====================================================
@@ -1106,6 +1110,7 @@ onAuthStateChanged(auth, user => {
     appLock.onUser(user);
     inbox.onUser(user);
     savings.onUser(user);
+    balanceCheck.onUser(user);
     payees.onUser(user);
     stopData();
     if (!user) {

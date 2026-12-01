@@ -6,16 +6,16 @@ const bal = t => parseMpesa(t).balances;
 
 // the sent-to-Loop message: M-Pesa balance after paying 500
 assert.deepEqual(bal("UKQNE3MCNA Confirmed. Ksh500.00 sent to LOOP C2B for account 420201383667 on 26/11/26 at 3:28 PM New M-PESA balance is Ksh217.69. Transaction cost, Ksh5.00.Amount you can transact within the day is 499,450.00. See all your balances now https://saf.cx/kWQpy"),
-    [{ code: "UKQNE3MCNA", account: "mpesa", dir: "out", amount: 500, balance: 217.69, date: "2026-11-26", asOf: "2026-11-26T15:28" }]);
+    [{ code: "UKQNE3MCNA", account: "mpesa", dir: "out", amount: 500, fee: 5, kind: "x", balance: 217.69, date: "2026-11-26", asOf: "2026-11-26T15:28" }]);
 // money received: dir in, time after noon/midnight handled
 assert.deepEqual(bal("Congratulations! UKRNE3QWRB confirmed.You have received Ksh140.00 from LOOP B2C. on 27/11/26 at 1:57 PM.New M-PESA balance is Ksh315.69. See all your balances now https://saf.cx/kWQpy."),
-    [{ code: "UKRNE3QWRB", account: "mpesa", dir: "in", amount: 140, balance: 315.69, date: "2026-11-27", asOf: "2026-11-27T13:57" }]);
+    [{ code: "UKRNE3QWRB", account: "mpesa", dir: "in", amount: 140, fee: 0, kind: "x", balance: 315.69, date: "2026-11-27", asOf: "2026-11-27T13:57" }]);
 assert.equal(bal("QKE1AAA112 Confirmed. Ksh100.00 sent to MARY W 0711111111 on 9/11/26 at 12:05 AM. New M-PESA balance is Ksh1,900.50. Transaction cost, Ksh0.00.")[0].asOf, "2026-11-09T00:05");
 assert.equal(bal("QKE1AAA112 Confirmed. Ksh100.00 sent to MARY W 0711111111 on 9/11/26 at 12:05 AM. New M-PESA balance is Ksh1,900.50. Transaction cost, Ksh0.00.")[0].balance, 1900.5);
 
 // Fuliza fully repaid: "Your M-PESA balance is 6016.28" (no Ksh), money left M-Pesa
 const fz = bal("UK86V13RZD Confirmed. Ksh 393.72 from your M-PESA has been used to fully pay your outstanding Fuliza M-PESA. Available Fuliza M-PESA limit is Ksh 600.00. Your M-PESA balance is 6016.28.");
-assert.equal(fz.length, 1); assert.equal(fz[0].balance, 6016.28); assert.equal(fz[0].dir, "out");
+assert.equal(fz.length, 1); assert.equal(fz[0].kind, "t"); assert.equal(fz[0].balance, 6016.28); assert.equal(fz[0].dir, "out");
 
 // the KCB M-PESA savings balance is not your M-Pesa balance
 const kcb = bal("QAB1CDE234 Confirmed. Ksh500.00 transferred to your KCB M-PESA account on 10/11/26 at 9:00 AM. KCB M-PESA balance is Ksh2,500.00. New M-PESA balance is Ksh100.00.");

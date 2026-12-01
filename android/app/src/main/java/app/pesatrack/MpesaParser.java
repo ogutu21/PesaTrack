@@ -24,7 +24,8 @@ final class MpesaParser {
         double amount, balance;   // for Fuliza, balance = what you still owe
         String due;               // Fuliza only: due date, yyyy-MM-dd, or null
         Double limit;             // Fuliza only: limit still available, or null
-        double fee;               // Fuliza only: access fee
+        double fee;               // Fuliza only: access fee (for an "mpesa" balance: the transaction cost taken with it)
+        String kind;              // "mpesa" balance only: "x" = an ordinary payment or receipt, "t" = a move to or from savings / Fuliza
     }
 
     private static final int CI = Pattern.CASE_INSENSITIVE;
@@ -322,6 +323,7 @@ final class MpesaParser {
             t.amount = tr != null ? tr.amount : it.amount;
             t.dir = tr != null ? (tr.dir.equals("in") ? "out" : "in") : (it.type.equals("income") ? "in" : "out");
             t.balance = toNumber(b.group(1));
+            t.fee = tr != null ? 0 : it.fee; t.kind = tr != null ? "t" : "x";
             t.asOf = String.format(Locale.ROOT, "%sT%02d:%02d", date, hh, mm);
             if (seen.add("B" + (msg[0] != null ? msg[0] : msg[1]))) out.add(t);
         }

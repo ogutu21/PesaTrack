@@ -53,7 +53,7 @@ final class Sender {
         return p.getString("uid", null) != null && p.getString("secret", null) != null;
     }
 
-    private static boolean hasAuth(Context c) { return prefs(c).getString("refresh", null) != null; }
+    static boolean hasAuth(Context c) { return prefs(c).getString("refresh", null) != null; }
 
     // what the "Automatic M-Pesa capture" screen shows: when the last message arrived and what happened to it
     static void noteSms(Context c) { prefs(c).edit().putLong("last_sms", System.currentTimeMillis()).putString("last_result", "received").apply(); }
@@ -119,6 +119,8 @@ final class Sender {
                 int bc = saveSavings(c, bal);   // your M-Pesa balance: no notification; only a lost connection is worth retrying
                 if (bc == -1 || bc >= 500) allDone = false;
             }
+            int lc = saveLedger(c, MpesaParser.parseBalances(text));   // one entry per message for the month-by-month balance check
+            if (lc == -1 || lc >= 500) allDone = false;
             JSONObject learned = items.isEmpty() ? new JSONObject() : payeeMap(c);   // categories you chose before for the same payee
             for (MpesaParser.Item it : items) {
                 String key = MpesaParser.payeeKey(it.description, it.type);
@@ -146,7 +148,7 @@ final class Sender {
     // ---------- payee memory ----------
     // users/{uid}/settings/payees holds { map: { "out naivas": "Groceries", ... } }, kept up to date by the website.
     // Returns the latest copy, or the last one saved on the phone when offline.
-    private static JSONObject payeeMap(Context c) {
+    static JSONObject payeeMap(Context c) {
         SharedPreferences p = prefs(c);
         JSONObject cached = new JSONObject();
         try { cached = new JSONObject(p.getString("payees", "{}")); } catch (Exception ignored) {}
@@ -216,7 +218,7 @@ final class Sender {
     private static boolean lastSavingsChanged;
 
     // Saves users/{uid}/savings/{account} unless a newer message already set it. Returns 200 when finished, else a failure code (-1 = offline).
-    private static int saveSavings(Context c, MpesaParser.Transfer t) {
+    static int saveSavings(Context c, MpesaParser.Transfer t) {
         lastSavingsChanged = false;
         SharedPreferences p = prefs(c);
         String project = PROJECT;
@@ -261,8 +263,65 @@ final class Sender {
         return -1;
     }
 
+    // ---------- balance check: users/{uid}/ledger/{YYYY-MM}.points.{CODE} = "at|balance|change|kind" (same as pointString() in public/ledger-core.js) ----------
+    private static String num(double v) { return new java.math.BigDecimal(v).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString(); }
+
+    static String pointString(MpesaParser.Transfer b) {
+        double delta = b.dir.equals("in") ? b.amount : -(b.amount + b.fee);
+        return b.asOf + "|" + num(b.balance) + "|" + num(delta) + "|" + ("t".equals(b.kind) ? "t" : "x");
+    }
+
+    // Returns 200 when saved (or nothing to save), 403/400 when it can't be (e.g. rules not updated yet: not worth retrying), -1 when offline.
+    static int saveLedger(Context c, List<MpesaParser.Transfer> pts) {
+        if (pts == null || pts.isEmpty()) return 200;
+        java.util.Map<String, List<MpesaParser.Transfer>> byMonth = new java.util.LinkedHashMap<>();
+        for (MpesaParser.Transfer t : pts) {
+            if (t.code == null || !t.code.matches("[A-Za-z0-9]{6,20}") || t.asOf == null || t.asOf.length() < 7) continue;
+            List<MpesaParser.Transfer> l = byMonth.get(t.asOf.substring(0, 7));
+            if (l == null) { l = new java.util.ArrayList<>(); byMonth.put(t.asOf.substring(0, 7), l); }
+            l.add(t);
+        }
+        int result = 200;
+        for (java.util.Map.Entry<String, List<MpesaParser.Transfer>> e : byMonth.entrySet()) {
+            List<MpesaParser.Transfer> l = e.getValue();
+            for (int from = 0; from < l.size(); from += 150) {   // a few hundred messages per request at most
+                int code = commitLedger(c, e.getKey(), l.subList(from, Math.min(l.size(), from + 150)));
+                if (code == -1) return -1;
+                if (code != 200) result = code;
+            }
+        }
+        return result;
+    }
+
+    private static int commitLedger(Context c, String month, List<MpesaParser.Transfer> pts) {
+        SharedPreferences p = prefs(c);
+        String project = PROJECT;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            String token = token(c, attempt == 1);
+            if (token == null) return -1;
+            try {
+                SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+                f.setTimeZone(TimeZone.getTimeZone("UTC"));
+                JSONObject entries = new JSONObject();
+                JSONArray mask = new JSONArray();
+                for (MpesaParser.Transfer t : pts) { entries.put(t.code, sv(pointString(t))); mask.put("points.`" + t.code + "`"); }
+                mask.put("updatedAt");
+                JSONObject fields = new JSONObject()
+                        .put("points", new JSONObject().put("mapValue", new JSONObject().put("fields", entries)))
+                        .put("updatedAt", sv(f.format(new Date())));
+                String docPath = "projects/" + project + "/databases/(default)/documents/users/" + p.getString("uid", "") + "/ledger/" + month;
+                JSONObject write = new JSONObject().put("update", new JSONObject().put("name", docPath).put("fields", fields)).put("updateMask", new JSONObject().put("fieldPaths", mask));
+                String body = new JSONObject().put("writes", new JSONArray().put(write)).toString();
+                int code = send("https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents:commit", body, "Bearer " + token, project);
+                if (code == 401 && attempt == 0) continue;
+                return code;
+            } catch (Exception e) { return -1; }
+        }
+        return -1;
+    }
+
     // ---------- direct write to the user's transactions ----------
-    private static JSONObject txFields(String id, String description, double amount, String type, String category, String date) {
+    static JSONObject txFields(String id, String description, double amount, String type, String category, String date) {
         try {
             SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
             f.setTimeZone(TimeZone.getTimeZone("UTC"));
@@ -278,7 +337,7 @@ final class Sender {
     private static JSONObject sv(String s) throws Exception { return new JSONObject().put("stringValue", s); }
 
     // creates users/{uid}/transactions/{docId}; never overwrites. Returns the HTTP status, or -1 when it could not be sent.
-    private static int create(Context c, String docId, JSONObject body) {
+    static int create(Context c, String docId, JSONObject body) {
         if (body == null) return 400;
         SharedPreferences p = prefs(c);
         String project = PROJECT;

@@ -249,7 +249,7 @@ function mpesaBalance(msg, r) {
     let hh = 0, mm = 0;
     if (tm) { hh = Number(tm[1]) % 12 + (/pm/i.test(tm[3]) ? 12 : 0); mm = Number(tm[2]); }
     const dir = t ? (t.dir === "in" ? "out" : "in") : (base.type === "income" ? "in" : "out");   // money in to / out of M-Pesa
-    return { code: msg.code || null, account: "mpesa", dir, amount: base.amount, balance: toNumber(b[1]), date: base.date, asOf: `${base.date}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}` };
+    return { code: msg.code || null, account: "mpesa", dir, amount: base.amount, fee: t ? 0 : (base.fee || 0), kind: t ? "t" : "x", balance: toNumber(b[1]), date: base.date, asOf: `${base.date}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}` };
 }
 
 // transfers = moves to/from your own M-Shwari or KCB M-PESA savings (balances, not income or spending)

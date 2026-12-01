@@ -230,6 +230,16 @@ public class MainActivity extends Activity {
                 if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
             });
         }
+        // "Scan past messages" (balance check): needs permission to read messages. Returns "permission" (asked: tap again), "started", "busy" or "unavailable".
+        @JavascriptInterface public String scanSms() {
+            if (!trusted) return "unavailable";
+            if (checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[] { Manifest.permission.READ_SMS }, 2));
+                return "permission";
+            }
+            return SmsScan.start(getApplicationContext()) ? "started" : "busy";
+        }
+        @JavascriptInterface public String scanStatus() { return trusted ? SmsScan.status() : "{}"; }
         @JavascriptInterface public void openAppSettings() { if (trusted) runOnUiThread(() -> openSettingsScreen(false)); }
         @JavascriptInterface public void openBatterySettings() { if (trusted) runOnUiThread(() -> openSettingsScreen(true)); }
     }

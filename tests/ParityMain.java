@@ -24,7 +24,7 @@ public class ParityMain {
             out.append("],\"balances\":[");
             List<MpesaParser.Transfer> bs = MpesaParser.parseBalances(msgs.get(i));
             for (int j = 0; j < bs.size(); j++) { MpesaParser.Transfer t = bs.get(j);
-                out.append(j > 0 ? "," : "").append("{\"code\":").append(q(t.code)).append(",\"dir\":").append(q(t.dir)).append(",\"amount\":").append(t.amount)
+                out.append(j > 0 ? "," : "").append("{\"code\":").append(q(t.code)).append(",\"dir\":").append(q(t.dir)).append(",\"amount\":").append(t.amount).append(",\"fee\":").append(t.fee).append(",\"kind\":").append(q(t.kind))
                    .append(",\"balance\":").append(t.balance).append(",\"date\":").append(q(t.date)).append(",\"asOf\":").append(q(t.asOf)).append("}"); }
             out.append("]}");
         }

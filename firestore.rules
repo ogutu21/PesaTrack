@@ -60,6 +60,17 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // ledger-v1: one entry per M-Pesa message (time, balance after it, change), kept per month, for the month-by-month balance check.
+    match /users/{userId}/ledger/{month} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null && request.auth.uid == userId
+        && month.matches('^[0-9]{4}-[0-9]{2}$')
+        && request.resource.data.keys().hasOnly(['points', 'updatedAt'])
+        && request.resource.data.points is map
+        && request.resource.data.points.size() <= 4000
+        && request.resource.data.updatedAt is string && request.resource.data.updatedAt.size() <= 40;
+    }
+
     // savings-v1: balances held in your own M-Shwari / KCB M-PESA, and your M-Pesa balance (acct mpesa), read from your M-Pesa messages. Only you can read or write them.
     match /users/{userId}/savings/{acct} {
       allow read, delete: if request.auth != null && request.auth.uid == userId;

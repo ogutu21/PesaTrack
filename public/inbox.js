@@ -4,6 +4,7 @@
 import { app, db, auth } from "./firebase-config.js";
 import { doc, getDoc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import { processInbox, addedMessage } from "./inbox-core.js";
+import { saveLedgerPoints } from "./balance-check.js";
 
 const hex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, "0")).join("");
 
@@ -28,6 +29,7 @@ export function initInbox({ $, toast, escapeHTML: esc, confirmDialog }) {
                     if (cur.exists() && String(cur.data().asOf || "") > t.asOf) return;
                     await setDoc(ref, { balance: t.balance, asOf: t.asOf, lastAmount: t.amount, lastDir: t.dir, lastDate: t.date, ...(t.due ? { due: t.due } : {}), ...(t.limit != null ? { limit: t.limit } : {}), updatedAt: new Date().toISOString() });
                 },
+                saveLedger: b => saveLedgerPoints(uid, [b]),   // one point per message for the month-by-month balance check
                 saveBalance: async t => {   // M-Pesa balance: keep whichever message is newest
                     const ref = doc(db, "users", uid, "savings", "mpesa");
                     const cur = await getDoc(ref);

@@ -24,3 +24,21 @@ body.hide-amounts :is(.summary-card h3, .transaction-amount, .category-value, .l
 .balance-note { display: block; margin-top: 6px; font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.78); }
 .balance-note[hidden] { display: none; }
 body.hide-amounts .balance-note { filter: none; }
+.bc-month { border-top: 1px solid var(--line, var(--border)); }
+.bc-month summary { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: baseline; padding: 12px 0; cursor: pointer; list-style: none; }
+.bc-month summary::-webkit-details-marker { display: none; }
+.bc-month summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.bc-name { font-size: 15px; }
+.bc-month summary strong { grid-row: 1 / span 2; grid-column: 2; font-variant-numeric: tabular-nums; }
+.bc-state { grid-column: 1; font-size: 13px; color: var(--muted); }
+.bc-state.ok { color: var(--income); }
+.bc-state.bad { color: var(--expense); }
+.bc-body { padding: 0 0 12px; }
+.bc-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14px; }
+.bc-row .bc-amt { font-variant-numeric: tabular-nums; }
+.bc-close { border-top: 1px solid var(--line, var(--border)); margin-top: 4px; padding-top: 10px; font-weight: 600; }
+.bc-gaps { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.bc-gaps li { margin: 4px 0; }
+.bc-more { margin-top: 8px; width: 100%; }
+.bc-scan { margin: 0; align-self: center; }
+body.hide-amounts :is(.bc-amt) { filter: blur(7px); user-select: none; }
