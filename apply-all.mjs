@@ -2,7 +2,7 @@
 // Run from the project root:   node apply-all.mjs            (or  node apply-all.mjs 0.16.0   to also raise the app version)
 import { spawnSync } from "node:child_process";
 const version = process.argv[2];
-const steps = [["apply-extras.mjs"], ["apply-groups.mjs"], ["apply-loop.mjs"], ["apply-owntransfers.mjs"], ["apply-loop2.mjs"], ["apply-balance.mjs"], ["apply-livebalance.mjs"], ["apply-ledger.mjs"], ["fix-release.mjs"]];
+const steps = [["apply-extras.mjs"], ["apply-groups.mjs"], ["apply-loop.mjs"], ["apply-owntransfers.mjs"], ["apply-loop2.mjs"], ["apply-balance.mjs"], ["apply-livebalance.mjs"], ["apply-ledger.mjs"], ["apply-scanfast.mjs"], ["fix-release.mjs"]];
 if (version) steps.push(["bump-version.mjs", version]);
 for (const [file, ...args] of steps) {
     console.log(`\n== ${file} ${args.join(" ")}`);

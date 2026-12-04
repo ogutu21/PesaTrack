@@ -355,6 +355,60 @@ final class Sender {
         return -1;
     }
 
+    // Ids of every transaction already saved (one request), so a scan only sends what is missing. null when it couldn't be fetched.
+    static java.util.Set<String> existingTxIds(Context c) {
+        SharedPreferences p = prefs(c);
+        String project = PROJECT;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            String token = token(c, attempt == 1);
+            if (token == null) return null;
+            try {
+                String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"transactions\"}],\"select\":{\"fields\":[{\"fieldPath\":\"__name__\"}]}}}";
+                URL url = new URL("https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents/users/" + p.getString("uid", "") + ":runQuery");
+                HttpURLConnection h = open(url, "application/json; charset=utf-8", project);
+                h.setRequestProperty("Authorization", "Bearer " + token);
+                try (OutputStream o = h.getOutputStream()) { o.write(q.getBytes(StandardCharsets.UTF_8)); }
+                int code = h.getResponseCode();
+                if (code == 401 && attempt == 0) { h.disconnect(); continue; }
+                if (code != 200) { h.disconnect(); return null; }
+                JSONArray rows = new JSONArray(read(h.getInputStream()));
+                h.disconnect();
+                java.util.Set<String> ids = new java.util.HashSet<>();
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject d = rows.getJSONObject(i).optJSONObject("document");
+                    if (d == null) continue;
+                    String n = d.optString("name", "");
+                    ids.add(n.substring(n.lastIndexOf('/') + 1));
+                }
+                return ids;
+            } catch (Exception e) { return null; }
+        }
+        return null;
+    }
+
+    // Creates many transactions in one request (all or nothing; each must be new). `ids` and `bodies` line up. Returns the HTTP status, or -1 when it could not be sent.
+    static int createMany(Context c, List<String> ids, List<JSONObject> bodies) {
+        if (ids.isEmpty()) return 200;
+        SharedPreferences p = prefs(c);
+        String project = PROJECT;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            String token = token(c, attempt == 1);
+            if (token == null) return -1;
+            try {
+                String base = "projects/" + project + "/databases/(default)/documents/users/" + p.getString("uid", "") + "/transactions/";
+                JSONArray writes = new JSONArray();
+                for (int i = 0; i < ids.size(); i++) {
+                    JSONObject u = new JSONObject(bodies.get(i).toString()).put("name", base + ids.get(i));
+                    writes.put(new JSONObject().put("update", u).put("currentDocument", new JSONObject().put("exists", false)));
+                }
+                int code = send("https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents:commit", new JSONObject().put("writes", writes).toString(), "Bearer " + token, project);
+                if (code == 401 && attempt == 0) continue;
+                return code;
+            } catch (Exception e) { return -1; }
+        }
+        return -1;
+    }
+
     // a current sign-in token, or null (offline, or the saved sign-in no longer works and was dropped)
     private static String token(Context c, boolean force) {
         SharedPreferences p = prefs(c);

@@ -15,19 +15,20 @@ import org.json.JSONObject;
 // Nothing is deleted or changed in the inbox, other texts are never opened, and nothing is shown as a notification.
 final class SmsScan {
     private static volatile boolean running, finished;
-    private static volatile int total, done, added;
+    private static volatile int total, done, added, pending;
+    private static volatile String stage = "reading";
     private static volatile String error = "";
     private SmsScan() {}
 
     static synchronized boolean start(final Context app) {
         if (running) return false;
-        running = true; finished = false; total = 0; done = 0; added = 0; error = "";
+        running = true; finished = false; total = 0; done = 0; added = 0; pending = 0; stage = "reading"; error = "";
         new Thread(new Runnable() { @Override public void run() { try { scan(app); } catch (Exception e) { error = "Scan stopped: " + e.getClass().getSimpleName(); } finally { running = false; } } }, "pesatrack-scan").start();
         return true;
     }
 
     static String status() {
-        try { return new JSONObject().put("running", running).put("finished", finished).put("total", total).put("done", done).put("added", added).put("error", error).toString(); }
+        try { return new JSONObject().put("running", running).put("finished", finished).put("total", total).put("done", done).put("added", added).put("pending", pending).put("stage", stage).put("error", error).toString(); }
         catch (Exception e) { return "{}"; }
     }
 
@@ -46,19 +47,21 @@ final class SmsScan {
         } finally { cur.close(); }
         total = texts.size();
 
+        // 1. read every message on the phone (fast, nothing is sent yet)
         JSONObject learned = Sender.payeeMap(c);
         List<MpesaParser.Transfer> points = new ArrayList<>();
         Map<String, MpesaParser.Transfer> newest = new HashMap<>();   // newest savings transfer per account, saved once at the end
+        List<String> ids = new ArrayList<>();
+        List<JSONObject> bodies = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
         for (String text : texts) {
             for (MpesaParser.Item it : MpesaParser.parse(text)) {
                 String key = MpesaParser.payeeKey(it.description, it.type);
                 if (!key.isEmpty() && learned.has(key)) it.category = learned.optString(key, it.category);
-                int code = Sender.create(c, it.id, Sender.txFields(it.id, it.description, it.amount, it.type, it.category, it.date));
-                if (code == -1) { error = "No internet. Try again when you're online."; return; }
-                if (code == 200) added++;
-                if (it.fee > 0 && (code == 200 || code == 409)) {
-                    int fc = Sender.create(c, it.id + "-fee", Sender.txFields(it.id + "-fee", (it.id.startsWith("loop-") ? "Loop fee (" : "M-Pesa fee (") + (it.code == null ? "SMS" : it.code) + ")", it.fee, "expense", "Fees & Charges", it.date));
-                    if (fc == 200) added++;
+                if (seen.add(it.id)) { ids.add(it.id); bodies.add(Sender.txFields(it.id, it.description, it.amount, it.type, it.category, it.date)); }
+                if (it.fee > 0) {
+                    String fid = it.id + "-fee";
+                    if (seen.add(fid)) { ids.add(fid); bodies.add(Sender.txFields(fid, (it.id.startsWith("loop-") ? "Loop fee (" : "M-Pesa fee (") + (it.code == null ? "SMS" : it.code) + ")", it.fee, "expense", "Fees & Charges", it.date)); }
                 }
             }
             points.addAll(MpesaParser.parseBalances(text));
@@ -68,6 +71,29 @@ final class SmsScan {
             }
             done++;
         }
+
+        // 2. one request to learn what is already saved, then add only what is missing, a few hundred per request
+        stage = "saving";
+        java.util.Set<String> have = Sender.existingTxIds(c);
+        if (have == null) { error = "No internet. Try again when you're online."; return; }
+        List<String> newIds = new ArrayList<>();
+        List<JSONObject> newBodies = new ArrayList<>();
+        for (int i = 0; i < ids.size(); i++) if (!have.contains(ids.get(i))) { newIds.add(ids.get(i)); newBodies.add(bodies.get(i)); }
+        pending = newIds.size();
+        for (int from = 0; from < newIds.size(); from += 300) {
+            int to = Math.min(newIds.size(), from + 300);
+            int code = Sender.createMany(c, newIds.subList(from, to), newBodies.subList(from, to));
+            if (code == -1) { error = "No internet. Try again when you're online."; return; }
+            if (code == 200) added += to - from;
+            else for (int i = from; i < to; i++) {   // a few were saved in the meantime, or one was refused: go one by one
+                int one = Sender.create(c, newIds.get(i), newBodies.get(i));
+                if (one == -1) { error = "No internet. Try again when you're online."; return; }
+                if (one == 200) added++;
+            }
+        }
+
+        // 3. the balance entries for every month, then your newest savings balances
+        stage = "balances";
         int lc = Sender.saveLedger(c, points);
         if (lc == -1) { error = "No internet. Try again when you're online."; return; }
         if (lc == 403 || lc == 400) { error = "Balance check couldn't be saved. Update the Firestore rules first (firebase deploy --only firestore:rules)."; return; }

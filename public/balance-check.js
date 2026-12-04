@@ -72,7 +72,7 @@ export function initBalanceCheck({ $, escapeHTML: esc, formatCurrency: money, mo
     function poll() {
         let s = {};
         try { s = JSON.parse(PesaTrackApp.scanStatus()); } catch {}
-        scanLine = s.running ? `Read ${s.done || 0} of ${s.total || 0} messages · ${s.added || 0} new transactions` : s.finished ? `Done: read ${s.total || 0} messages, added ${s.added || 0} new transactions.` : s.error || "";
+        scanLine = s.running && s.stage === "saving" ? `Saving ${s.pending || 0} new transactions…` : s.running && s.stage === "balances" ? "Saving your monthly balances…" : s.running ? `Read ${s.done || 0} of ${s.total || 0} messages · ${s.added || 0} new transactions` : s.finished ? `Done: read ${s.total || 0} messages, added ${s.added || 0} new transactions.` : s.error || "";
         const line = card && card.querySelector(".bc-scan"); if (line) line.textContent = scanLine;
         if (!s.running) { clearInterval(scanTimer); scanTimer = null; render(); }
     }
