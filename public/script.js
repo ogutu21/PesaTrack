@@ -23,6 +23,8 @@ import { initHome } from "./home.js";
 import { initInbox } from "./inbox.js";
 import { initSavings } from "./savings.js";
 import { initBalanceCheck, saveLedgerPoints } from "./balance-check.js";
+import { initHealth, guard } from "./health.js";
+import { readable } from "./health-core.js";
 import { initPayees } from "./payees.js";
 import "./app-update.js";
 import { initExtras } from "./extras.js";   // tells the Android app when a newer version exists
@@ -937,6 +939,8 @@ const inbox = initInbox({ $, toast, confirmDialog, escapeHTML });
 const savings = initSavings({ $, escapeHTML, formatCurrency, onChange: () => updateDashboard() });
 liveMpesa = () => savings.mpesa();
 const balanceCheck = initBalanceCheck({ $, escapeHTML, formatCurrency, monthLabel, getAll: () => transactions });
+const health = initHealth({ $, escapeHTML, formatCurrency, toast, confirmDialog, getAll: () => transactions, getGaps: () => balanceCheck.gaps(), today: () => localToday(),
+    save: tx => saveTransaction(currentUser.uid, tx).catch(reportWriteError), remove: id => deleteTransaction(currentUser.uid, id).catch(reportWriteError) });
 const payees = initPayees();
 
 // ---------- auth + live data ----------
@@ -966,22 +970,24 @@ async function migrateLocalData(uid) {
     }
 }
 
+// Each part is drawn on its own: if one fails, it is noted under "Data health" and the rest of the screen still draws.
 function renderAll() {
-        renderMonthBar();
-    renderTagFilter();
-    renderDashTab();
-    updateDashboard();
-    renderRecentTransactions();
-    renderTransactions();
-    renderReports();
-    renderBanner();
-    renderBudgets();
-    renderComparison();
-    renderCharts();
-    features.render();
-    home.render();
-    extras.render();
-    balanceCheck.render();
+    guard("month bar", renderMonthBar);
+    guard("tag filter", renderTagFilter);
+    guard("tabs", renderDashTab);
+    guard("totals", updateDashboard);
+    guard("recent list", renderRecentTransactions);
+    guard("transaction list", renderTransactions);
+    guard("reports", renderReports);
+    guard("banner", renderBanner);
+    guard("budgets", renderBudgets);
+    guard("comparison", renderComparison);
+    guard("charts", renderCharts);
+    guard("features", () => features.render());
+    guard("home", () => home.render());
+    guard("extras", () => extras.render());
+    guard("balance check", () => balanceCheck.render());
+    guard("data health", () => health.render());
 }
 
 // =====================================================
@@ -1063,7 +1069,8 @@ function startData() {
     unsubscribe = subscribeTransactions(
         currentUser.uid,
         list => {
-            transactions = list;
+            const r = readable(list);   // a record that can't be read is left out instead of breaking the screens
+            transactions = r.list; health.setSkipped(r.skipped); list = r.list;
             if (!workspace.id) payees.onTransactions(list);   // learn your categories (personal space only)
             if (!monthDecided) {
                 // First load: show "All time" if this month is empty but older data exists.

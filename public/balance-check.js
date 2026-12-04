@@ -88,6 +88,7 @@ export function initBalanceCheck({ $, escapeHTML: esc, formatCurrency: money, mo
 
     return {
         render,
+        gaps() { try { return reconcile(parsePoints(months), getAll()).months.flatMap(m => m.gaps); } catch { return []; } },
         onUser(user) {
             if (unsub) unsub(); unsub = null; months = {};
             if (!user) { if (card) card.hidden = true; return; }

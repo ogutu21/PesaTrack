@@ -1,8 +1,8 @@
 // Offline-capable app shell. Bump VERSION when you add files to SHELL.
-const VERSION = "pesatrack-v30"; /* capture-setup */ /* fuliza */ /* nocache */ /* google-app */
+const VERSION = "pesatrack-v31"; /* capture-setup */ /* fuliza */ /* nocache */ /* google-app */
 const SHELL = [
     "/", "/index.html", "/auth.html", "/auth-app.js", "/style.css", "/script.js",
-    "/firestore.js", "/firebase-config.js", "/mpesa.js", "/charts.js", "/features.js", "/categories.js", "/applock.js", "/currency.js", "/report.js", "/backup.js", "/household.js", "/recurrence.js", "/attention.js", "/statement.js", "/statement-pdf.js", "/statement-ui.js", "/inbox.js", "/inbox-core.js", "/savings.js", "/app-update.js", "/payees.js", "/payee-core.js", "/savings.css", "/extras.js", "/ledger-core.js", "/balance-check.js", "/extras-core.js", "/extras.css", "/payee-core.js", "/refine.css", "/home.js", "/dashboard.css", "/manifest.json",
+    "/firestore.js", "/firebase-config.js", "/mpesa.js", "/charts.js", "/features.js", "/categories.js", "/applock.js", "/currency.js", "/report.js", "/backup.js", "/household.js", "/recurrence.js", "/attention.js", "/statement.js", "/statement-pdf.js", "/statement-ui.js", "/inbox.js", "/inbox-core.js", "/savings.js", "/app-update.js", "/payees.js", "/payee-core.js", "/savings.css", "/extras.js", "/ledger-core.js", "/balance-check.js", "/health-core.js", "/health.js", "/extras-core.js", "/extras.css", "/payee-core.js", "/refine.css", "/home.js", "/dashboard.css", "/manifest.json",
     "/icons/icon-192.png", "/icons/icon-512.png"
 ];
 

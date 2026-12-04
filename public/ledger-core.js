@@ -67,6 +67,12 @@ export function reconcile(points, transactions = []) {
         const m = byMonth.get(String(t.date || "").slice(0, 7)); if (!m) continue;
         if (t.type === "income") m.recordedIn = round2(m.recordedIn + Number(t.amount)); else m.recordedOut = round2(m.recordedOut + Number(t.amount));
     }
+    // a gap you already added from "Data health" (transaction id gap-CODE) counts as accounted for
+    const settled = new Set((transactions || []).map(t => String(t && t.id || "")).filter(id => id.startsWith("gap-")));
+    for (const m of byMonth.values()) if (m.gaps.some(g => settled.has("gap-" + g.code))) {
+        m.gaps = m.gaps.filter(g => !settled.has("gap-" + g.code));
+        m.gapNet = round2(m.gaps.reduce((s, g) => s + g.amount, 0));
+    }
     const months = [...byMonth.values()].map(m => ({ ...m, ok: m.gaps.length === 0 })).sort((a, b) => b.month.localeCompare(a.month));
     return { months, first: list[0].at };
 }

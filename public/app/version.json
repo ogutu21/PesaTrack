@@ -1,7 +1,7 @@
 {
-  "versionCode": 23,
-  "versionName": "0.19.0",
+  "versionCode": 24,
+  "versionName": "0.20.0",
   "url": "https://drive.google.com/uc?export=download&id=1sxRGFFJEy0Vx1oQlhlFBa0Sz9pAkTGZk",
   "driveId": "1sxRGFFJEy0Vx1oQlhlFBa0Sz9pAkTGZk",
-  "notes": "Monthly balance check"
+  "notes": "Faster message scan"
 }

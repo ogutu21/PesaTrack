@@ -42,3 +42,13 @@ body.hide-amounts .balance-note { filter: none; }
 .bc-more { margin-top: 8px; width: 100%; }
 .bc-scan { margin: 0; align-self: center; }
 body.hide-amounts :is(.bc-amt) { filter: blur(7px); user-select: none; }
+.hc-ok { color: var(--income); }
+.hc-bad { color: var(--expense); }
+.hc-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line, var(--border)); }
+.hc-text { display: grid; gap: 2px; min-width: 0; }
+.hc-text small { color: var(--muted); overflow-wrap: anywhere; }
+.hc-fix { flex: none; }
+.hc-log { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.hc-log summary { cursor: pointer; }
+.hc-log ul { padding-left: 18px; margin: 6px 0; }
+body.hide-amounts :is(.hc-amt) { filter: blur(7px); user-select: none; }
