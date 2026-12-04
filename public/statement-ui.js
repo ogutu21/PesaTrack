@@ -1,6 +1,8 @@
 // "Import M-Pesa statement" dialog. All app helpers are passed in, so this file has no imports from script.js.
 import { parseStatement } from "./statement.js";
 import { readPdf } from "./statement-pdf.js";
+import { statementPoints } from "./statement-balance.js";
+import { saveLedgerPoints } from "./balance-check.js";
 
 export function openStatementImport(ctx) {
     const { openOverlay, categoriesFor, getCategoryIcon, escapeHTML, formatCurrency, formatDate, toast, importTransactions, existingIds, onImported } = ctx;
@@ -18,7 +20,7 @@ export function openStatementImport(ctx) {
         <div class="modal-actions"><button type="button" class="secondary-button" data-close>Close</button></div>`, true);
 
     const $ = s => overlay.querySelector(s);
-    const state = { items: [], check: null, from: "", fees: true, transfers: false, showAll: false, cats: new Map() };
+    const state = { items: [], check: null, points: [], savedPoints: false, from: "", fees: true, transfers: false, showAll: false, cats: new Map() };
     const existing = existingIds();
 
     const catOptions = (type, current) => {
@@ -64,6 +66,7 @@ export function openStatementImport(ctx) {
 
         box.innerHTML = `
             ${badge}
+            ${balanceBlock()}
             <div class="mp-controls">
                 <label>From date <input type="date" id="stFrom" value="${escapeHTML(state.from)}"></label>
                 ${feeCount ? `<label class="mp-fee"><input type="checkbox" id="stFees" ${state.fees ? "checked" : ""}> Record M-Pesa fees as expenses</label>` : ""}
@@ -86,10 +89,24 @@ export function openStatementImport(ctx) {
             </div>`;
     }
 
+    // The statement shows your balance after every transaction: it can fill months that have no messages left on the phone in the Balance check.
+    function balanceBlock() {
+        const pts = state.points; if (!pts.length) return "";
+        const days = pts.map(p => p.asOf.slice(0, 10)).sort();
+        return `<p class="mp-note">Balance check: this statement has your balance after ${pts.length} transactions (${escapeHTML(formatDate(days[0]))} to ${escapeHTML(formatDate(days[days.length - 1]))}).
+            <button type="button" class="secondary-button" id="stBal" ${state.savedPoints ? "disabled" : ""}>${state.savedPoints ? "Added to Balance check ✓" : "Add to Balance check"}</button></p>`;
+    }
+    async function addPoints(quiet) {
+        if (!state.points.length || state.savedPoints) return;
+        try { await saveLedgerPoints(ctx.uid(), state.points); state.savedPoints = true; if (!quiet) toast("Added to the Balance check", "success"); }
+        catch (err) { console.error(err); if (!quiet) toast("Couldn't add the balances. Try again.", "error"); }
+        render();
+    }
+
     async function readFile(file) {
         const status = $("#stStatus");
         $("#stResult").innerHTML = "";
-        state.items = [];
+        state.items = []; state.points = []; state.savedPoints = false;
         try {
             status.textContent = "Reading the PDF…";
             const pages = await readPdf(file, {
@@ -105,7 +122,7 @@ export function openStatementImport(ctx) {
             });
             const r = parseStatement(pages);
             if (!r.rowCount) { status.textContent = "This doesn't look like an M-Pesa statement: I couldn't find any transactions in it."; return; }
-            state.items = r.items; state.check = r.check;
+            state.items = r.items; state.check = r.check; state.points = statementPoints(pages);
             state.from = r.items.length ? r.items[r.items.length - 1].date : "";
             status.textContent = `${file.name}: found ${r.rowCount} lines${r.summary && r.summary.period ? " (" + r.summary.period + ")" : ""}.`;
             render();
@@ -130,7 +147,9 @@ export function openStatementImport(ctx) {
 
     overlay.addEventListener("click", async e => {
         if (e.target.id === "stMore") { state.showAll = !state.showAll; render(); return; }
+        if (e.target.id === "stBal") { await addPoints(false); return; }
         if (e.target.id !== "stImport") return;
+        addPoints(true);   // the balances go to the Balance check with the import
         const now = new Date().toISOString(), txs = [], ids = new Set();
         const add = t => { if (!ids.has(t.id) && !existing.has(t.id)) { ids.add(t.id); txs.push(t); } };
         for (const i of chosen()) {
